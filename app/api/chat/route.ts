@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   let body: unknown;
   try {
     const raw = await request.text();
-    if (raw.length > MAX_BODY_BYTES) {
+    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
       return NextResponse.json({ error: "La solicitud es demasiado grande." }, { status: 413 });
     }
     body = JSON.parse(raw);

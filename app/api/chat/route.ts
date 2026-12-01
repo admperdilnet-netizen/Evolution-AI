@@ -19,6 +19,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Demasiadas solicitudes. Espera un minuto." }, { status: 429 });
   }
 
+  const contentType = request.headers.get("content-type")?.toLowerCase().split(";")[0].trim();
+  if (contentType !== "application/json") {
+    return NextResponse.json({ error: "Se requiere una solicitud JSON." }, { status: 415 });
+  }
+
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > MAX_BODY_BYTES) {
     return NextResponse.json({ error: "La solicitud es demasiado grande." }, { status: 413 });
@@ -121,7 +126,8 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ reply: reply.slice(0, 8_000) });
   } catch (error) {
-    const timedOut = error instanceof Error && /timeout|timed out|aborted/i.test(error.message);
+    const timedOut = error instanceof Error &&
+      (error.name === "TimeoutError" || /timeout|timed out|aborted/i.test(error.message));
     return NextResponse.json({ error: timedOut
       ? "La conversación tardó demasiado. Inténtalo de nuevo."
       : "No se pudo conectar con el proveedor IA." }, { status: 502 });

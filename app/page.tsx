@@ -158,6 +158,21 @@ export default function Home() {
     setStage(0);
   }
 
+  if (!hydrated) {
+    return (
+      <main className="v-shell" aria-busy="true">
+        <header className="v-header">
+          <div className="v-logo" aria-hidden="true">♡</div>
+          <div><b>VÍNCULO</b><small>Un espacio para conectar</small></div>
+        </header>
+        <section className="v-loading" role="status" aria-live="polite">
+          <span className="v-loading-mark" aria-hidden="true">♡</span>
+          <p>Restaurando tu espacio…</p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="v-shell">
       <header className="v-header">

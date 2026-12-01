@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 
 const appRoot = resolve(process.cwd(), "app");
 const secretPattern = /process\.env\.(?:OPENAI_API_KEY|TAVILY_API_KEY|MAGIC_HOUR_API_KEY)/;
+
 async function walk(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
@@ -13,30 +14,52 @@ async function walk(directory) {
   }
   return files;
 }
-const boundedRoutes = ["app/api/chat/route.ts", "app/api/research/route.ts"];
-const bodyLimitViolations = [];
-for (const route of boundedRoutes) {
-  const source = await readFile(resolve(process.cwd(), route), "utf8");
-  if (!source.includes("new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES")) {
-    bodyLimitViolations.push(route);
+
+const routeChecks = [
+  {
+    path: "app/api/chat/route.ts",
+    checks: [
+      "isSameOrigin(request)",
+      "rateLimit(request,",
+      'contentType !== "application/json"',
+      "new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES",
+      "typeof message.content !== \"string\"",
+      "content.length > MAX_MESSAGE_LENGTH",
+      "AbortSignal.timeout("
+    ]
+  },
+  {
+    path: "app/api/research/route.ts",
+    checks: [
+      "isSameOrigin(request)",
+      "rateLimit(request,",
+      'contentType !== "application/json"',
+      "new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES",
+      "typeof query !== \"string\"",
+      "trimmedQuery.length > 500",
+      "AbortSignal.timeout("
+    ]
+  }
+];
+
+const violations = [];
+for (const route of routeChecks) {
+  const source = await readFile(resolve(process.cwd(), route.path), "utf8");
+  for (const check of route.checks) {
+    if (!source.includes(check)) violations.push(route.path + " missing guard: " + check);
   }
 }
+
 const files = (await walk(appRoot)).filter(file => !file.includes("/app/api/"));
-const violations = [];
 for (const file of files) {
   const source = await readFile(file, "utf8");
-  if (secretPattern.test(source)) violations.push(file);
+  if (secretPattern.test(source)) violations.push(file + " references a server secret outside API routes");
 }
-if (violations.length || bodyLimitViolations.length) {
-  if (violations.length) {
-    console.error("No se permite usar claves secretas del servidor en archivos fuera de app/api:");
-    for (const file of violations) console.error(file);
-  }
-  if (bodyLimitViolations.length) {
-    console.error("Los endpoints deben comprobar el tamaño del cuerpo en bytes:");
-    for (const file of bodyLimitViolations) console.error(file);
-  }
+
+if (violations.length) {
+  console.error("API hardening / secret scan failed:");
+  for (const violation of violations) console.error("- " + violation);
   process.exitCode = 1;
 } else {
-  console.log("Comprobación OK: secretos fuera del frontend y límites de cuerpo por bytes verificados.");
+  console.log("OK: API validation, origin/rate-limit checks, byte limits, timeouts and secret scan verified.");
 }

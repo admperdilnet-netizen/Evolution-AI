@@ -8,6 +8,7 @@ function safeUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   try {
     const url = new URL(value);
+    if (url.username || url.password) return undefined;
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : undefined;
   } catch {
     return undefined;
@@ -21,6 +22,11 @@ export async function POST(request: Request) {
 
   if (!rateLimit(request, "research", 10)) {
     return NextResponse.json({ error: "Demasiadas búsquedas. Espera un minuto." }, { status: 429 });
+  }
+
+  const contentType = request.headers.get("content-type")?.toLowerCase().split(";")[0].trim();
+  if (contentType !== "application/json") {
+    return NextResponse.json({ error: "Se requiere una solicitud JSON." }, { status: 415 });
   }
 
   const contentLength = Number(request.headers.get("content-length") || 0);
@@ -114,7 +120,11 @@ export async function POST(request: Request) {
       }
     }
     return NextResponse.json({ configured: true, results, summary });
-  } catch {
-    return NextResponse.json({ error: "No se pudo conectar con el motor de búsqueda." }, { status: 502 });
+  } catch (error) {
+    const timedOut = error instanceof Error &&
+      (error.name === "TimeoutError" || /timeout|timed out|aborted/i.test(error.message));
+    return NextResponse.json({ error: timedOut
+      ? "La búsqueda tardó demasiado. Inténtalo de nuevo."
+      : "No se pudo conectar con el motor de búsqueda." }, { status: timedOut ? 504 : 502 });
   }
 }

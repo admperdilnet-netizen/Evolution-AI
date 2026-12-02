@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isSameOrigin, rateLimit } from "../_utils";
+import { isSameOrigin, rateLimit, readJsonBody } from "../_utils";
 
 type SearchResult = { title?: unknown; url?: unknown; content?: unknown };
 const MAX_BODY_BYTES = 8_000;
@@ -29,23 +29,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Se requiere una solicitud JSON." }, { status: 415 });
   }
 
-  const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "La solicitud es demasiado grande." }, { status: 413 });
+  const parsedBody = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
   }
 
-  let body: unknown;
-  try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return NextResponse.json({ error: "La solicitud es demasiado grande." }, { status: 413 });
-    }
-    body = JSON.parse(raw);
-  } catch {
-    return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 });
-  }
-
-  const query = body && typeof body === "object" && "query" in body
+  const body = parsedBody.value;
+  const query = body && typeof body === "object" && !Array.isArray(body) && "query" in body
     ? (body as { query?: unknown }).query
     : undefined;
   if (typeof query !== "string" || !query.trim()) {

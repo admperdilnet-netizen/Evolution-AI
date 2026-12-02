@@ -13,12 +13,16 @@ const compiled = ts.transpileModule(source, {
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
 const { readJsonBody, isSameOrigin, rateLimit } = await import(moduleUrl);
 
-const sameOrigin = { headers: new Headers({ origin: "https://app.example", host: "app.example" }) };
+const sameOrigin = new Request("https://app.example/api", { headers: { origin: "https://app.example" } });
 assert.equal(isSameOrigin(sameOrigin), true);
-const crossOrigin = { headers: new Headers({ origin: "https://attacker.example", host: "app.example" }) };
+const crossOrigin = new Request("https://app.example/api", { headers: { origin: "https://attacker.example" } });
 assert.equal(isSameOrigin(crossOrigin), false);
-const invalidOrigin = { headers: new Headers({ origin: "not a URL", host: "app.example" }) };
+const schemeMismatch = new Request("https://app.example/api", { headers: { origin: "http://app.example" } });
+assert.equal(isSameOrigin(schemeMismatch), false);
+const invalidOrigin = new Request("https://app.example/api", { headers: { origin: "not a URL" } });
 assert.equal(isSameOrigin(invalidOrigin), false);
+const missingOrigin = new Request("https://app.example/api");
+assert.equal(isSameOrigin(missingOrigin), false);
 
 const rateLimitedRequest = { headers: new Headers({ "x-real-ip": "203.0.113.77" }) };
 assert.equal(rateLimit(rateLimitedRequest, "test-api-body-reader", 1, 60_000), true);

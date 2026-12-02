@@ -11,7 +11,18 @@ const compiled = ts.transpileModule(source, {
   }
 }).outputText;
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
-const { readJsonBody } = await import(moduleUrl);
+const { readJsonBody, isSameOrigin, rateLimit } = await import(moduleUrl);
+
+const sameOrigin = { headers: new Headers({ origin: "https://app.example", host: "app.example" }) };
+assert.equal(isSameOrigin(sameOrigin), true);
+const crossOrigin = { headers: new Headers({ origin: "https://attacker.example", host: "app.example" }) };
+assert.equal(isSameOrigin(crossOrigin), false);
+const invalidOrigin = { headers: new Headers({ origin: "not a URL", host: "app.example" }) };
+assert.equal(isSameOrigin(invalidOrigin), false);
+
+const rateLimitedRequest = { headers: new Headers({ "x-real-ip": "203.0.113.77" }) };
+assert.equal(rateLimit(rateLimitedRequest, "test-api-body-reader", 1, 60_000), true);
+assert.equal(rateLimit(rateLimitedRequest, "test-api-body-reader", 1, 60_000), false);
 
 function request(body, headers = {}) {
   return new Request("https://example.test/api", {
@@ -61,4 +72,4 @@ assert.equal(streamedTooLarge.ok, false);
 assert.equal(streamedTooLarge.status, 413);
 assert.equal(canceled, true, "oversized streams should be canceled as soon as the byte limit is exceeded");
 
-console.log("OK: JSON body reader handles valid, malformed, exact-limit, multibyte and oversized streaming bodies.");
+console.log("OK: JSON body reader handles origin checks, throttling and valid, malformed, exact-limit, multibyte and oversized streaming bodies.");

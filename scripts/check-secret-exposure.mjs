@@ -22,7 +22,9 @@ const routeChecks = [
       "isSameOrigin(request)",
       "rateLimit(request,",
       'contentType !== "application/json"',
-      "new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES",
+      "readJsonBody(request, MAX_BODY_BYTES)",
+      "if (!parsedBody.ok)",
+      "parsedBody.status",
       "typeof message.content !== \"string\"",
       "content.length > MAX_MESSAGE_LENGTH",
       "AbortSignal.timeout("
@@ -34,7 +36,9 @@ const routeChecks = [
       "isSameOrigin(request)",
       "rateLimit(request,",
       'contentType !== "application/json"',
-      "new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES",
+      "readJsonBody(request, MAX_BODY_BYTES)",
+      "if (!parsedBody.ok)",
+      "parsedBody.status",
       "typeof query !== \"string\"",
       "trimmedQuery.length > 500",
       "AbortSignal.timeout("
@@ -45,9 +49,21 @@ const routeChecks = [
 const violations = [];
 for (const route of routeChecks) {
   const source = await readFile(resolve(process.cwd(), route.path), "utf8");
+  if (source.includes("request.text()")) violations.push(route.path + " buffers the full request body before enforcing the byte limit");
   for (const check of route.checks) {
     if (!source.includes(check)) violations.push(route.path + " missing guard: " + check);
   }
+}
+
+const helperSource = await readFile(resolve(process.cwd(), "app/api/_utils.ts"), "utf8");
+for (const check of [
+  "export async function readJsonBody(",
+  "request.body?.getReader()",
+  "totalBytes > maxBytes",
+  "reader.cancel()",
+  'new TextDecoder("utf-8", { fatal: true })'
+]) {
+  if (!helperSource.includes(check)) violations.push("app/api/_utils.ts missing streaming body guard: " + check);
 }
 
 const files = (await walk(appRoot)).filter(file => !file.includes("/app/api/"));

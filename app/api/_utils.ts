@@ -2,10 +2,9 @@ const requestBuckets = new Map<string, { count: number; expires: number }>();
 
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (!origin || !host) return false;
+  if (!origin) return false;
   try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+    return new URL(origin).origin === new URL(request.url).origin;
   } catch {
     return false;
   }
